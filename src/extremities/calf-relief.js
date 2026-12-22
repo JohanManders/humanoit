@@ -14,6 +14,7 @@ export function updateCalfRelief(uniforms,frame){
     contours.set(amount('calfDefinition'),amount('shinMuscles'),amount('achillesTransition'))
     const offset=(gain||contours.lengthSq())?frame.rest?.calfOffsets?.[i]:null
     force.set(d?.medial??0,d?.lateralHead??0,d?.soleus??0,d?.achilles??0).multiplyScalar(gain)
+    uniforms.calfTravel.value[i].set(d?.medialTravel??0,d?.lateralTravel??0,d?.soleusTravel??0).multiplyScalar(gain)
     fit.set(offset?.medial??0,offset?.lateral??0,offset?.soleus??0,gain*(d?.anterior??0))
     surface.set(gain,gain*(d?.lateral??0),gain?(d?.slide??0):0,gain*(d?.reach??0))
   }
@@ -21,7 +22,7 @@ export function updateCalfRelief(uniforms,frame){
 
 export const calfGLSL=`
 uniform vec4 calfForce[2],calfFit[2],calfSurface[2];
-uniform vec3 calfContours[2];
+uniform vec3 calfContours[2],calfTravel[2];
 float calfBell(float x){return exp(-x*x);}
 // A low, branching vein follows the inner ankle. Lose the finest
 // tributary before it would flicker on a silhouette or in a long shot.
@@ -55,7 +56,9 @@ vec2 calfSkin(inout SkinSample skin,vec3 p){
 
   // Follow the sweep in surfaceModes. Only the free middle of the
   // groove travels with shortening; its ends stay anchored.
-  float sweep=t-.023*motion.z*calfBell((t-.62)/.16);
+  vec3 travel=calfTravel[side];
+  float slide=mix(travel.x,travel.y,outer);
+  float sweep=t-.023*motion.z*calfBell((t-.62)/.16)-.56*slide*calfBell((t-.47)/.18);
   float split=a-.045+.26*(t-.68);
   float border=sweep-mix(.41+fit.x,.48+fit.y,outer)-.23*a*a;
   vec3 shape=.38*motion.x+.58*contour;
@@ -63,7 +66,7 @@ vec2 calfSkin(inout SkinSample skin,vec3 p){
   float cleft=calfBell(split/.125)*calfBell((sweep-.706)/.176);
   float lip=calfBell((abs(a)-.63)/.324);
   float join=lip*(.55*calfBell((border-.062)/.071)-.84*calfBell(border/.055));
-  float fan=t-.17-fit.z;
+  float fan=t-.17-fit.z-.58*travel.z*calfBell((t-.23)/.155);
   float cord=abs(a+.023);
   float sheet=calfBell((fan-.067)/.173);
   float gutter=calfBell((cord-.32-.95*fan)/.135);

@@ -325,6 +325,30 @@ test('transverse inertia follows acceleration, recovers, and neither scrubbing n
   assert.ok(Math.abs(flux)<1e-10)
 })
 
+test('tendon extension travels with its own junction, not the heel or a neighbouring branch',()=>{
+  const {body,rest,frame}=fixture()
+  const shape=shapeCalves(body,rest,[{soleusHeight:-100},null])
+  const leg=lowerLeg(body,shape,0)
+  const [state]=applyLowerLeg(body,shape,frame,{left:{calfResponse:100}},[1,1],null,{time:0})
+  const names=['medialTravel','lateralTravel','soleusTravel']
+  const drive={...state.drive,medialTravel:0,lateralTravel:0,soleusTravel:0}
+  const neutral=leg.fibres.update(drive).map(f=>f.rows.map(r=>r.shift))
+  for(const [i,key] of names.entries()){
+    assert.equal(state.drive[key],Math.min(.04,state.muscle.fibres[i].extension/leg.basis.length))
+    const active={...drive,[key]:.016}
+    leg.fibres.push(active,0)
+    for(const p of leg.points)if(body.anchor[p.k+1]<.153)assert.equal(p.lift,0)
+    assert.ok(Math.abs(leg.points.reduce((s,p)=>s+p.flux*p.lift,0))<1e-10)
+    for(const [j,f] of leg.fibres.update(active).entries()){
+      const delta=f.rows.map((r,k)=>r.shift-neutral[j][k])
+      assert.equal(delta[0],0)
+      assert.equal(delta.at(-1),0)
+      if(i===j)assert.ok(Math.max(...delta)>.015)
+      else assert.ok(delta.every(x=>!x))
+    }
+  }
+})
+
 test('a cached drive is enough to undo the response and clear Studio relief on a held pose',()=>{
   const {body,rest,frame}=fixture()
   const digits={right:{calfResponse:80}},loads=[1,1]
@@ -339,10 +363,11 @@ test('a cached drive is enough to undo the response and clear Studio relief on a
   const d=calfMotion[1].drive
   const vectors=()=>({value:[new Vector4(),new Vector4()]})
   const uniforms={calfForce:vectors(),calfFit:vectors(),calfSurface:vectors(),
-    calfContours:{value:[new Vector3(),new Vector3()]}}
+    calfTravel:{value:[new Vector3(),new Vector3()]},calfContours:{value:[new Vector3(),new Vector3()]}}
   updateCalfRelief(uniforms,{calfMotion})
   assert.equal(uniforms.calfForce.value[0].length(),0)
   assert.equal(uniforms.calfForce.value[1].x,.8*d.medial)
+  assert.deepEqual(uniforms.calfTravel.value[1].toArray(),[.8*d.medialTravel,.8*d.lateralTravel,.8*d.soleusTravel])
   assert.equal(uniforms.calfSurface.value[0].length(),0)
   assert.deepEqual(uniforms.calfSurface.value[1].toArray(),[.8,.8*d.lateral,d.slide,.8*d.reach])
   // Going back to a held pose retains its own shape, not the last load.
@@ -353,6 +378,7 @@ test('a cached drive is enough to undo the response and clear Studio relief on a
   assert.deepEqual(uniforms.calfContours.value[1].toArray(),[gain,.5*gain,.25*gain])
   assert.equal(uniforms.calfForce.value[1].length()+uniforms.calfSurface.value[1].length(),0)
   updateCalfRelief(uniforms,{})
+  assert.equal(uniforms.calfTravel.value[1].length(),0)
   assert.equal(uniforms.calfContours.value[1].length(),0)
   assert.equal(uniforms.calfSurface.value[1].length(),0)
   assert.equal(uniforms.calfForce.value[1].length()+uniforms.calfFit.value[1].length(),0)

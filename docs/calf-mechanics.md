@@ -8,7 +8,7 @@ Open **Feet → Test motion → Mechanics** on a rigged character. This is a loc
 
 **Feet → Shape → Lower leg → Muscle response** enables a separate, per-leg response for body clips. It defaults to zero. Playback uses the same ankle moment balance and four muscle–tendon units as the Mechanics panel. When the foot turns, the solver computes segment accelerations in world space, then projects them onto the current sagittal plane. Support is estimated, not measured: the clip can supply loads, or the solver uses ground proximity and hip balance. Dynamics replaces this estimate after IK, rather than adding another deformation.
 
-For interactive playback the skin follows moving muscle sections and damped longitudinal and transverse motion instead of solving the inspector’s tetrahedral mesh. The response blends fibre shortening and tension with pose and impact cues. It does not change the rig, simulate probe contact, or feed residual torque back into the animation. Static poses retain their pose-based response. Cached previews store the deformed surface and compact display values, not the live force history.
+For interactive playback the skin follows moving muscle sections and damped longitudinal and transverse motion instead of solving the inspector’s tetrahedral mesh. Each posterior unit's tendon extension shifts its own muscle–tendon junction, capped at 4% of shin length for display. The response blends fibre shortening and tension with pose and impact cues. It does not change the rig, simulate probe contact, or feed residual torque back into the animation. Static poses retain their pose-based response. Cached previews store the deformed surface and compact display values, not the live force history.
 
 ## Three experiments
 

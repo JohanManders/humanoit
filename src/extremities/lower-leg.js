@@ -181,7 +181,7 @@ function bindLeg(body,rest,index){
     const height=(t-.38)/.24
     const belly=smooth(.22,-.7,b)*smooth(.24,.54,t)*smooth(.933,.724,t)
     const cover=padded?v.fromArray(rest.positions,k).sub(pad.fromArray(p,k)):null
-    points.push({k,t,a,b,weights,activeModes,size,belly,flux:0,fill:size*belly*.03,
+    points.push({k,t,a,b,weights,activeModes,size,edge,belly,flux:0,fill:size*belly*.03,
       padX:cover?.dot(out),padZ:cover?.dot(front),
       balance:size*smooth(.82,-.18,b)*(.26+.74*Math.exp(-height*height))})
   }

@@ -25,15 +25,19 @@ function fibre(id,section,{paths,peaks}){
     const [,,rx,rz]=section(at)
     const radius=Math.sqrt(rx*rz*w*d)
     const weight=smooth(lo,peak,t)*smooth(hi,peak,t)
-    return {t,x,z,w,d,radius,weight,shift:0,scale:1,lift:0}
+    // Series extension moves the myotendinous junction. It vanishes
+    // toward both the heel and the proximal attachment.
+    const tendon=smooth(.065,lo,t)*smooth(peak+.045,lo,t)
+    return {t,x,z,w,d,radius,weight,tendon,shift:0,scale:1,lift:0}
   })
   // Contract along the fibres. Distribute the change in length between
-  // neighbouring stations. The endpoints cannot move off their attachments.
+  // neighbouring stations, without moving the heel or the origin.
   function update(drive,glide){
     const effort=deep?drive.soleus:muscleDrive(drive,'gastro',id)
     const contraction=effort*(deep?.32:.36)
     const slide=(deep?-.32:1)*(.023*drive.slide+glide)
-    for(const r of rows)r.shift=r.weight*(slide+contraction*(peak-r.t))
+    const travel=drive[id+'Travel']??0
+    for(const r of rows)r.shift=r.weight*(slide+contraction*(peak-r.t))+r.tendon*travel
     for(let i=0;i<=slices;i++){
       const r=rows[i],a=rows[Math.max(i-1,0)],b=rows[Math.min(i+1,slices)]
       const stretch=1+(b.shift-a.shift)/(b.t-a.t)
@@ -107,7 +111,9 @@ export function calfFibres(section,length,points,area,layout){
         p.lift+=p.belly*(p.a*drive.out+p.b*drive.front)
       }
     }
-    for(const {p,a,b,u,weight} of links)p.lift+=weight*mix(a.lift,b.lift,u)
+    // A low soleus insertion can reach the ankle. Blend its moving
+    // field out at the same boundary as the other loaded contours.
+    for(const {p,a,b,u,weight} of links)p.lift+=(loaded?p.edge:1)*weight*mix(a.lift,b.lift,u)
     // Redistribute under the fascia. Do not turn a local contraction into
     // net inflation, even on meshes with very uneven sampling.
     let flux=0

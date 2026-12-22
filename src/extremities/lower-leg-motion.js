@@ -114,6 +114,12 @@ export function loadedCalf(next,load,last,space,basis,settings,stiffness){
   drive.gastro=.5*(drive.medial+drive.lateralHead)
   drive.soleus=effort(deep,poseDrive.soleus,.32)
   drive.anterior=.55*poseDrive.anterior+.45*unit(front.activation/.48)
+  // A shared tension cue cannot locate the three moving junctions.
+  // Keep their series extensions in fractions of this leg's length.
+  const travel=f=>Math.min(.04,f.extension/basis.length)
+  drive.medialTravel=travel(inner)
+  drive.lateralTravel=travel(outer)
+  drive.soleusTravel=travel(deep)
   drive.achilles=unit((inner.strain+outer.strain+deep.strain)/.06)
   const state={...next,...load,poseDrive,drive}
   sway(state,last,space,basis,settings,stiffness)

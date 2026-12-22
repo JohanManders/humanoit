@@ -255,6 +255,7 @@ export async function createSurface(body,{studio=false}={}){
     calfFit:{value:[new T.Vector4(0,0,0,0),new T.Vector4(0,0,0,0)]},
     calfSurface:{value:[new T.Vector4(0,0,0,0),new T.Vector4(0,0,0,0)]},
     calfContours:{value:[new T.Vector3(),new T.Vector3()]},
+    calfTravel:{value:[new T.Vector3(),new T.Vector3()]},
     ankleGain:{value:new T.Vector2()},
     dorsalLeft:{value:new T.Vector4(0,0,0,0)},dorsalRight:{value:new T.Vector4(0,0,0,0)},
     crestLeft:{value:new T.Vector4(0,0,0,0)},crestRight:{value:new T.Vector4(0,0,0,0)},
