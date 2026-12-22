@@ -2,6 +2,7 @@ import {propertyNumber,propertyReadout} from './inspector.js'
 import * as T from 'three'
 import {createDynamics,profile} from '../dynamics/engine.js'
 import {ringSteps} from '../dynamics/pressure.js'
+import {supportStudy} from './support-study.js'
 import {supportDisc} from '../dynamics/support-plane.js'
 import {segments,nearestSegment} from '../dynamics/contact.js'
 import {hasContacts,contactSignature,legacyCuff,prepareContacts} from '../clothing/contact.js'
@@ -11,6 +12,7 @@ import './dynamics.css'
 export const isLab=tab=>tab==='Dynamics'||tab==='Animation'
 export function dynamics(ctx){
   let binding,engine,stage,enabled=true,mode='full',display='skin',last,view,refresh=()=>{}
+  const study=supportStudy(ctx,range,render)
   let pulse=0,anim=0,gesture,interact=true
   let testWeight,weightFrame=0
   const ring={key:'thigh_l',t:.65,width:30,depth:2.5,tilt:0},probe={radius:32,depth:8}
@@ -155,6 +157,7 @@ export function dynamics(ctx){
         ...live,override:null,keys:null,ring:null,probe:null,impulse:null
       },time)
     }
+    if(ctx.tab==='Dynamics'&&ctx.sub==='Load')live.supportAudit=study.inputs()
     live.pressureMap=display==='pressure'
     if(checkpoint!==undefined)engine.restore(checkpoint)
     else if(seek)engine.reset()
@@ -190,6 +193,7 @@ export function dynamics(ctx){
         heat.geometry.setDrawRange(0,n);position.needsUpdate=color.needsUpdate=true
       }
     }
+    study.read(view?.dynamics?.support)
     refresh()
     return view
   }
@@ -354,7 +358,7 @@ export function dynamics(ctx){
       area.append(h('h3','','Applied load'),...weightControls(),
         param('lateral','Right ← balance → left',-100,100),param('forward','Heel ← lean → toes',-100,100),param('gravity','Gravity'),
         button('Apply impulse',impulse,'Activity','secondary fill'),info('100% is resting load per foot in a balanced stance. The meters show estimated support.'))
-      whole.append(area,section(ctx,'Support plane',supportControls()),section(ctx,'Contact overrides',shot()))
+      whole.append(area,study.panel(),section(ctx,'Support plane',supportControls()),section(ctx,'Contact overrides',shot()))
     }else if(ctx.sub==='Ring'||ctx.sub==='Probe'){
       const band=ctx.sub==='Ring',o=band?ring:probe
       const tool=(label,key,min,max,unit)=>range(label,()=>o[key],x=>{o[key]=x;render()},min,max,band&&key==='depth'?.1:1,unit)
@@ -392,6 +396,7 @@ export function dynamics(ctx){
     switchPage()
   }
   function clear(){
+    study.reset()
     placing=false;support=undefined;showSupport=true
     cancelAnimationFrame(weightFrame);weightFrame=0;testWeight=undefined
     cancelAnimationFrame(anim);pulse=0;engine=binding=last=view=null;override=[null,null];keyframes.clear()

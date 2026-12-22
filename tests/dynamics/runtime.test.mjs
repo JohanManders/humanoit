@@ -85,6 +85,28 @@ test('local refinement shares edge samples, preserves UV seams and leaves distan
   assert.deepEqual(released.normals,shading)
 })
 
+test('whole-body support is a checkpointed readout, not a force applied to the pose',()=>{
+  const sim=createDynamics(body,model),plain=createDynamics(body,model)
+  const trial={supportAudit:{carriedMass:10,carrySide:24,carryForward:4}}
+  for(const time of [0,.01,.03]){
+    const snapshot=sim.snapshot()
+    const before=plain.step(model,{self:false},{},time)
+    const after=sim.step(model,{self:false},trial,time)
+    assert.deepEqual(after.positions,before.positions)
+    assert.deepEqual(after.joints,before.joints)
+    assert.deepEqual(after.dynamics.loads,before.dynamics.loads)
+    const support=after.dynamics.support
+    assert.equal(support.body.time,time===.03 ? .01 : 0)
+    assert.ok(!before.dynamics.support)
+    assert.ok(Math.abs(support.body.mass-80)<.001)
+    assert.ok(Math.abs(support.applied.force[1]-80*9.81)<.01)
+    assert.ok(support.ankles[0].vertical>support.ankles[1].vertical)
+    sim.restore(snapshot)
+    assert.deepEqual(sim.step(model,{self:false},trial,time).dynamics.support,support)
+  }
+  assert.ok(!sim.step(model,{self:false},{},.04).dynamics.support)
+})
+
 test('ring stays continuous through the knee and tools share a single patch',()=>{
   const sim=createDynamics(body,model),ring={key:'thigh_l',t:1,width:30,depth:2.5}
   const high=sim.step(model,{},{ring}).refinement.positions.slice()
