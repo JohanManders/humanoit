@@ -1,3 +1,6 @@
+import {calfSolid} from '../../src/dynamics/calf-solid.js'
+import {tissueActivity} from '../../src/dynamics/tissue-activity.js'
+import {calfVolume} from '../../src/dynamics/calf-volume.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {BufferAttribute,BufferGeometry,Matrix4,Quaternion,Vector3} from 'three'
@@ -601,4 +604,63 @@ test('the Achilles insertion follows the heel while the free end can slide',()=>
   pin({q,shift})
   assert.ok(new Vector3().fromArray(positions).distanceTo(new Vector3(.08,.05,.011))<1e-6)
   assert.ok(new Vector3().fromArray(positions,3).distanceTo(new Vector3(0,.04,0))<1e-6)
+})
+
+test('the moving solid follows full nonlinear material, transports muscle and exchanges pressure through a mobile plane',()=>{
+  const {body,rest}=fixture(),leg=lowerLeg(body,rest,0)
+  const quality={sides:12,rows:10,sliding:true}
+  const model=calfSolid(leg,quality),full=calfVolume(leg,0,quality)
+  const quiet={activation:new Float64Array(8),strain:new Float64Array(8)}
+  const fibre={fibres:[.48,.35,.46,.05].map(activation=>({activation,ratio:1.075-.14*activation}))}
+  const input=tissueActivity(fibre)
+  const restCase=model.solve(quiet)
+  assert.ok(restCase.cover.magnitude<1e-9)
+  const test=model.solve(input),posed=model.inspect(test.drive)
+  const active=full.simulate(rest.positions.slice(),leg.basis,fibre,{iterations:300})
+  let delta=0,magnitude=0
+  for(let i=0;i<posed.positions.length;i++){
+    delta+=(posed.positions[i]-active.positions[i])**2
+    magnitude+=active.displacement[i]**2
+    if(model.cage.nodes[Math.floor(i/3)].fixed)assert.equal(posed.positions[i],model.rest[i])
+  }
+  assert.ok(magnitude>1e-5&&Math.sqrt(delta/magnitude)<.12)
+  assert.ok(posed.slip>.00004&&posed.minJ>.6&&posed.maxJ<1.45)
+  assert.ok(test.cover.decrease>0&&test.cover.scale===1)
+  assert.ok(Math.abs(test.cover.volume)<1e-10)
+  const press=(state,force)=>model.solve({...state,probe:{force,t:.63}})
+  const a=press(quiet,5),b=press(input,5)
+  assert.ok(a.cover.contact.travel>b.cover.contact.travel&&b.cover.contact.travel>0)
+  assert.ok(a.cover.mean>0&&a.cover.peak>0&&a.cover.slip>0)
+  assert.deepEqual(model.solve(input),test)
+  const limit=press(input,400)
+  assert.ok(limit.cover.minJ>=.36&&limit.cover.scale<1)
+})
+
+test('active volume replays on the selected leg, releases, and is removed once before IK',()=>{
+  const {body,rest,frame}=fixture()
+  const digits={right:{calfResponse:100}},settings={calfVolume:true}
+  const make=(y,time,previous,options={})=>{
+    const f=structuredClone(frame)
+    for(let i=1;i<f.joints.length;i+=3)f.joints[i]+=y
+    f.footLoads=[1,1]
+    f.calfMotion=applyLowerLeg(body,rest,f,digits,f.footLoads,null,{time,previous,settings,...options})
+    return f
+  }
+  const start=make(0,0)
+  const middle=make(.001,.02,start.calfMotion)
+  const loaded=make(-.001,.04,middle.calfMotion)
+  const quiet=make(-.001,.04,null)
+  const state=loaded.calfMotion[1]
+  assert.equal(loaded.calfMotion[0],undefined)
+  assert.ok(state.volume.cover.minJ>=.36)
+  assert.ok(loaded.positions.every(Number.isFinite))
+  assert.ok(loaded.positions.some((x,i)=>Math.abs(x-quiet.positions[i])>.00005))
+  const raw=beforeLegIK(body,rest,loaded,digits,new Float32Array(rest.positions.length))
+  assert.ok(raw.every((x,i)=>Math.abs(x-rest.positions[i])<2e-7))
+  const {drive,glide,fullness}=state
+  const decoded=[,{drive:structuredClone(drive),glide,fullness}]
+  const replay=make(-.001,.04,decoded,{replay:true})
+  assert.deepEqual(replay.positions,loaded.positions)
+  assert.deepEqual(make(-.001,.04,loaded.calfMotion).positions,quiet.positions)
+  assert.equal(make(0,0,null,{settings:{}}).calfMotion[1].volume,undefined)
 })

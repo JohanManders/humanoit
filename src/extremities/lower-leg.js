@@ -1,6 +1,7 @@
 // A material frame shared by the surface response and the optional inspector.
 // t = 0 at the ankle, 1 at the knee. x points out of the body, z towards the
 // toes. Do not use world height to locate the calf on a posed character.
+import {applyCalfVolume} from '../dynamics/moving-calf.js'
 import {Quaternion,Vector3} from 'three'
 import {smooth,clamp,normals} from '../math/mesh.js'
 import {bindHeel} from './lower-leg-heel.js'
@@ -15,6 +16,20 @@ const unit=x=>clamp(x,0,1)
 const sides=['left','right']
 const cache=new WeakMap()
 const stations=24
+
+// The generic lag is for regions with no local acceleration response.
+// Leave it in the fade band and on the unselected side.
+export function movingCalfMask(body,rest,digits){
+  let mask
+  for(const [i,side] of sides.entries()){
+    const gain=.01*value(digits,side,'calfResponse')
+    const leg=gain&&lowerLeg(body,rest,i)
+    if(!leg)continue
+    mask??=new Float32Array(body.anchor.length/3)
+    for(const {k,fade} of leg.points)mask[k/3]=gain*leg.transmission*fade
+  }
+  return mask
+}
 
 function axes({joints,rotations},ids,sign,bind){
   const ankle=at(joints,ids.foot),knee=at(joints,ids.calf)
@@ -185,6 +200,10 @@ function bindLeg(body,rest,index){
   }
   // Subtract each mode's first-order volume change in the character's
   // actual mesh, not by vertex count (ankle samples are much denser).
+  for(const pt of points){
+    pt.fade=smooth(.085,.24,pt.t)*smooth(.94,.8,pt.t)*smooth(.153,.2,anchor[pt.k+1])
+    pt.nx=pt.ny=pt.nz=0
+  }
   const fields=new Map(points.map(pt=>[pt.k,pt]))
   if(!points.length)return
   const sum=points[0].weights.map(()=>0)
@@ -195,11 +214,19 @@ function bindLeg(body,rest,index){
     if(!fields.has(a)&&!fields.has(b)&&!fields.has(c))continue
     v.fromArray(p,a)
     n.crossVectors(d.fromArray(p,b).sub(v),e.fromArray(p,c).sub(v))
-    const nx=n.dot(out),nz=n.dot(front)
+    const x=n.dot(out),z=n.dot(front)
+    // Contours are fitted on the core. Surface sliding and passive
+    // volume balance use the normal of the actual outer skin instead.
+    if(padded){
+      v.fromArray(rest.positions,a)
+      n.crossVectors(d.fromArray(rest.positions,b).sub(v),e.fromArray(rest.positions,c).sub(v))
+    }
+    const nx=padded?n.dot(out):x,ny=n.dot(up),nz=padded?n.dot(front):z
     for(const k of [a,b,c]){
       const pt=fields.get(k)
       if(!pt)continue
-      const weight=nx*pt.a+nz*pt.b
+      const weight=x*pt.a+z*pt.b
+      pt.nx+=nx;pt.ny+=ny;pt.nz+=nz
       pt.flux+=weight
       area+=weight*pt.balance
       for(let j=0;j<sum.length;j++)sum[j]+=weight*pt.weights[j]
@@ -396,7 +423,9 @@ export function applyLowerLeg(body,rest,frame,digits,loads,pressure,motion){
       states??=[]
       states[i]=state
     }
-    const drive=state?.drive??sample.drive
+    // The moving field already includes acceleration in all three axes.
+    const moving=state&&(motion.settings?.calfVolume||state.drive.solid0!=null)
+    const drive=moving?{...state.drive,out:0,front:0}:state?.drive??sample.drive
     const travel=response*(state?.glide??0),volume=response*(state?.fullness??0)
     if(response)leg.fibres.push(drive,state?.glide??0)
     const mix=['anterior','lateral','achilles'].map(k=>response*drive[k])
@@ -408,6 +437,11 @@ export function applyLowerLeg(body,rest,frame,digits,loads,pressure,motion){
       p[k]+=r*(out.x*a+front.x*b)+travel*belly*up.x
       p[k+1]+=r*(out.y*a+front.y*b)+travel*belly*up.y
       p[k+2]+=r*(out.z*a+front.z*b)+travel*belly*up.z
+    }
+    // Resolve the same material state on playback, replay and IK undo.
+    if(response&&moving){
+      applyCalfVolume(leg,state,sample.space,p,motion,i,response,
+        rest.calfPadding?.[i]??0,calfStiffness(digits,side))
     }
   }
   return states

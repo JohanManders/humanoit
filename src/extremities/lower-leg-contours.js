@@ -94,8 +94,11 @@ export function calfShape(t,a,b,layout){
   const bulk=shaped+end*.006*bell((t-.64)/.24)*smooth(.85,-.25,b)
   // A continuous cover, with less on the tibial crest and a longer
   // distal taper than the active muscle. Leave both joint cuffs alone.
-  const pad=smooth(.085,.32,t)*smooth(.94,.74,t)*(.013+.014*bell((t-.55)/.31))*(1-.42*smooth(.32,.96,b))
-  return [bulk,pad,shift]
+  return [bulk,calfCover(t,b),shift]
+}
+
+export function calfCover(t,b){
+  return smooth(.085,.32,t)*smooth(.94,.74,t)*(.013+.014*bell((t-.55)/.31))*(1-.42*smooth(.32,.96,b))
 }
 
 export function profile(rows,t){
