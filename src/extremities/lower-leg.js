@@ -4,9 +4,10 @@
 import {Quaternion,Vector3} from 'three'
 import {smooth,clamp,normals} from '../math/mesh.js'
 import {bindHeel} from './lower-leg-heel.js'
-import {calfStiffness,lowerLegControls} from './foot-response.js'
+import {calfStiffness,calfTransmission,legValue as value,lowerLegControls} from './foot-response.js'
 import {paths,profile,surfaceModes,calfShape,calfLayout} from './lower-leg-contours.js'
-import {calfStep} from './lower-leg-motion.js'
+import {calfStep,loadedCalf} from './lower-leg-motion.js'
+import {bindCalfLoad,bindStance} from '../dynamics/calf-load.js'
 import {calfFibres} from './calf-fibres.js'
 import {kneeFold} from './knee-fold.js'
 
@@ -175,11 +176,12 @@ function bindLeg(body,rest,index){
     const a=u/r,b=w/r
     const edge=smooth(.085,.24,t)*smooth(.94,.8,t)*smooth(.153,.2,anchor[k+1])
     const size=edge*Math.min(rx,rz)
-    const weights=surfaceModes(t,a,b,layout).map(x=>x*size)
+    const {staticModes,activeModes}=surfaceModes(t,a,b,layout)
+    const weights=staticModes.map(x=>x*size)
     const height=(t-.38)/.24
     const belly=smooth(.22,-.7,b)*smooth(.24,.54,t)*smooth(.933,.724,t)
     const cover=padded?v.fromArray(rest.positions,k).sub(pad.fromArray(p,k)):null
-    points.push({k,t,a,b,weights,belly,flux:0,fill:size*belly*.03,
+    points.push({k,t,a,b,weights,activeModes,size,belly,flux:0,fill:size*belly*.03,
       padX:cover?.dot(out),padZ:cover?.dot(front),
       balance:size*smooth(.82,-.18,b)*(.26+.74*Math.exp(-height*height))})
   }
@@ -250,7 +252,7 @@ function bindLeg(body,rest,index){
     return {space,drive,delta,support,load,impact:Number.isFinite(impact)?unit(impact):0}
   }
   const fibres=calfFibres(section,length,points,area,layout)
-  const transmission=1-.66*(rest.calfPadding?.[index]??0)
+  const transmission=calfTransmission(rest,index)
   function skinLift(frame,digits,indices,values){
     const gain=.01*value(digits,sides[index],'calfResponse')*transmission
     const state=frame.calfMotion?.[index]
@@ -320,10 +322,6 @@ export function lowerLeg(body,rest,index){
   return fit.legs[index]
 }
 
-function value(digits,side,id){
-  const gain=digits?.[side]?.[id]??digits?.[id]
-  return Number.isFinite(gain)?clamp(gain,0,100):0
-}
 function active(digits,side){
   return lowerLegControls.some(({id})=>value(digits,side,id))
 }
@@ -384,6 +382,10 @@ export function applyLowerLeg(body,rest,frame,digits,loads,pressure,motion){
     if(!active(digits,side)||!rest?.joints||frame.positions===rest.positions)continue
     const leg=lowerLeg(body,rest,i)
     if(!leg)continue
+    if(!loads&&Number.isFinite(motion?.time)&&value(digits,side,'calfResponse')){
+      leg.stance??=bindStance(body)
+      loads=leg.stance(frame)
+    }
     const sample=leg.sample(frame,loads,pressure)
     const {space:{out,front,up}}=sample
     const gain=id=>scale*.01*value(digits,side,id)
@@ -392,15 +394,22 @@ export function applyLowerLeg(body,rest,frame,digits,loads,pressure,motion){
     if(motion?.undo)state=frame.calfMotion?.[i]
     else if(response&&Number.isFinite(motion?.time)){
       const previous=motion.previous?.[i]
-      state=motion.replay&&previous?previous:calfStep(previous,motion.time,sample,motion.settings,calfStiffness(digits,side))
+      if(motion.replay&&previous)state=previous
+      else{
+        leg.solveLoad??=bindCalfLoad(body,rest,leg)
+        const stiffness=calfStiffness(digits,side)
+        const step=calfStep(previous,motion.time,sample,motion.settings,stiffness)
+        const load=leg.solveLoad(frame,sample,pressure??frame.dynamics?.pressure??frame.footPressure,motion,previous)
+        state=loadedCalf(step,load,previous,sample.space,leg.basis,motion.settings,stiffness)
+        state.drive.response=response
+      }
       states??=[]
       states[i]=state
     }
     const drive=state?.drive??sample.drive
     const travel=response*(state?.glide??0),volume=response*(state?.fullness??0)
     if(response)leg.fibres.push(drive,state?.glide??0)
-    const mix=['anterior','lateral','achilles'].map(k=>response*drive[k])
-    for(const key of ['calfDefinition','shinMuscles','achillesTransition'])mix.push(gain(key)*leg.transmission)
+    const mix=['calfDefinition','shinMuscles','achillesTransition'].map(key=>gain(key)*leg.transmission)
     const p=frame.positions
     for(const {k,a,b,weights:w,belly,fill,lift} of leg.points){
       let r=volume*fill+response*lift
