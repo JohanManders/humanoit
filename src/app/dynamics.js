@@ -107,7 +107,7 @@ export function dynamics(ctx){
     if(testWeight!=null)s.weight=testWeight
     // Streamed takes and ordinary bakes both capture these session settings.
     if(fingerRoll)s.fingerRoll=true
-    if(mode==='bones')s.softness=0
+    if(mode==='bones'){s.softness=0;s.calfVolume=false}
     if(mode==='tissue')s.joints=0
     return s
   }
@@ -228,6 +228,8 @@ export function dynamics(ctx){
       })
       sub.textContent=view?.baked?'Baked surface · live solve bypassed':!d?'Original surface':ctx.sub==='Ring'&&useRing?
         'Peak indentation '+(1000*d.bands.at(-1).peak).toFixed(1)+' mm'+(view.refinement?' · 4× local detail':''):
+        d.probe?.tissue?'Calf model · '+d.probe.tissue.force.toFixed(1)+' N · '+
+          (1000*d.probe.tissue.seated).toFixed(1)+' mm in volume':
         'Sole samples '+d.feet.map(x=>x.contactSamples).join(' / ')+' · Finger contacts '+d.touch.count
     }
     refresh()
@@ -378,9 +380,11 @@ export function dynamics(ctx){
     }else{
       area.append(h('h3','','Response'),param('softness','Tissue softness'),param('joints','Joint compliance'),param('spread','Toe spread'),
         param('friction','Plant friction',0,100),param('inertia','Inertia'),param('elasticity','Elastic recovery'),param('damping','Damping'),
+        toggle('Active calf volume',!!ctx.s.dynamics?.calfVolume,x=>change('calfVolume',x,'commit')),
         toggle('Finger contact',settings().self,x=>change('self',x,'commit')),
         toggle('Palm on opposite arm',settings().palm,x=>change('palm',x,'commit')),
         toggle('Stocking compression',settings().cuffs,x=>change('cuffs',x,'commit')))
+      if(settings().calfVolume)area.append(info('Set Muscle response above zero in Feet. Activation, inertia and the calf probe share one moving tissue volume.'))
       area.append(toggle('Finger roll · preview and bake',fingerRoll,x=>{fingerRoll=x;render();ctx.panel(true)}))
       if(fingerRoll)area.append(info(settings().self?'Extend contact along the four fingers onto the opposite arm. This preview tool is not saved.':'Enable Finger contact to use finger roll.'))
       whole.append(area,section(ctx,'Regional softness',['feet','legs','torso','arms','hands'].map(k=>param(k,k[0].toUpperCase()+k.slice(1))),true))

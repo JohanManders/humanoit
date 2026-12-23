@@ -1,3 +1,4 @@
+import {lowerLeg} from '../../src/extremities/lower-leg.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {rig} from '../../scripts/qa/shape.mjs'
@@ -113,5 +114,38 @@ test('moving refined surfaces round trip with changing topology and a released f
     assert.equal(surface.positions.length,expected[i].length)
     assert.ok(maxDiff(surface.positions,expected[i])<.00005)
     assert.ok(surface.normals.every(Number.isFinite))
+  }
+})
+
+test('a held calf probe spends its depth once, releases and restores from the same checkpoint',async()=>{
+  const projectState=project('neutral')
+  for(const key of ['left','right'])
+    Object.assign(projectState.digits[key],{calfResponse:100,calfMass:33})
+  const m=calculate(body,projectState)
+  const leg=lowerLeg(body,m.rest,0)
+  const cost=p=>12*(p.t-.63)**2+1+p.b
+  const k=leg.points.reduce((a,b)=>cost(a)<cost(b)?a:b).k
+  const probe={vertex:k/3,depth:5,radius:27,balance:true}
+  const sim=createDynamics(body,m),free=createDynamics(body,m)
+  for(let i=0;i<29;i++){
+    const target=free.step(m,{self:false,calfVolume:true},{},i/60)
+    const tools=i>=3&&i<=16?{probe}:{}
+    const previous=sim.snapshot()
+    const at=()=>sim.step(m,{self:false,calfVolume:true},tools,i/60)
+    const frame=at(),[l,r]=frame.calfMotion
+    let depth=0
+    for(let j=k;j<k+3;j++)depth+=(target.positions[j]-frame.positions[j])*target.normals[j]
+    if(tools.probe){
+      const patch=frame.dynamics.probe.tissue
+      assert.ok(patch.force>0&&patch.travel>0&&patch.center>0&&patch.center<.005)
+      assert.ok(Math.abs(depth-.005)<.0004)
+      assert.ok(l.volume.cover.minJ>.36&&!r.volume.cover.contact)
+    }
+    if(i===12){
+      const original=frame.positions.slice()
+      sim.restore(previous)
+      assert.deepEqual(at().positions,original)
+    }
+    if(i===28)assert.ok(Math.abs(depth)<.0002)
   }
 })
