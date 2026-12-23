@@ -51,7 +51,11 @@ export function standing(at){
     const length=thigh.distanceTo(calf)+calf.distanceTo(foot)
     return thigh.y-foot.y>.97*length?{length,toe:ball.y}:undefined
   })
-  return heights.every(Boolean)&&Math.abs(heights[0].toe-heights[1].toe)<.05*heights[0].length
+  if(!heights.every(Boolean))return false
+  // Source paths use world axes directly. Sideways or backward bind poses
+  // can put a goal behind the character or across the opposite leg.
+  const left=at('thigh_l'),right=at('thigh_r')
+  return left.x-right.x>Math.abs(left.z-right.z)&&Math.abs(heights[0].toe-heights[1].toe)<.05*heights[0].length
 }
 
 // Carry the ball of each foot along the source path, scaled to the character.

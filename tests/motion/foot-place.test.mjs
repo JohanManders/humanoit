@@ -43,7 +43,7 @@ const thigh=.55,shin=.35,ankle=.08,angles=[0,.2,.4,.6,.3]
 const source={pelvis:['',0,thigh+shin+ankle+.05,0],head:['pelvis',0,.65,0]}
 for(const [side,s] of [['l',1],['r',-1]])Object.assign(source,{['thigh_'+side]:['pelvis',.1*s,-.05,0],['calf_'+side]:['thigh_'+side,0,-thigh,0],
   ['foot_'+side]:['calf_'+side,0,-shin,0],['ball_'+side]:['foot_'+side,0,-.06,.12]})
-function squatFile({toes=true,crouched=false}={}){
+function squatFile({toes=true,crouched=false,yaw=0}={}){
   const names=Object.keys(source).filter(n=>toes||!n.startsWith('ball')),numbers=[],views=[],accessors=[]
   const add=(values,size,type)=>{
     accessors.push({bufferView:views.length,componentType:5126,count:values.length/size,type,
@@ -68,7 +68,8 @@ function squatFile({toes=true,crouched=false}={}){
     return {name:n,translation:place(n,a),...(f?{rotation:spin(f(a))}:{}),...(children.length?{children}:{})}
   })
   const data=Buffer.from(Float32Array.from(numbers).buffer)
-  let json=JSON.stringify({asset:{version:'2.0'},scene:0,scenes:[{nodes:[0]}],nodes,accessors,bufferViews:views,
+  if(yaw)nodes.push({name:'rotated',children:[0],rotation:new Quaternion().setFromAxisAngle(new Vector3(0,1,0),yaw).toArray()})
+  let json=JSON.stringify({asset:{version:'2.0'},scene:0,scenes:[{nodes:[yaw?nodes.length-1:0]}],nodes,accessors,bufferViews:views,
     animations:[{name:'squat',samplers,channels}],buffers:[{byteLength:data.length}]})
   json=json.padEnd(Math.ceil(json.length/4)*4)
   const words=(...n)=>Buffer.from(Uint32Array.from(n).buffer)
@@ -102,6 +103,15 @@ test('a clip without toes or a standing rest pose still imports with copied angl
     const frames=await importedBalls(options)
     assert.ok(frames.every(f=>f.balls.every(p=>p.toArray().every(Number.isFinite))))
     assert.ok(slide(frames)>.02)
+  }
+})
+
+test('sideways and backward bind poses keep copied angles instead of crossing the legs',async()=>{
+  for(const yaw of [Math.PI/2,Math.PI]){
+    const frames=await importedBalls({yaw})
+    const copied=await importedBalls({yaw,toes:false})
+    for(const [i,frame] of frames.entries())for(const [j,ball] of frame.balls.entries())
+      assert.ok(ball.distanceTo(copied[i].balls[j])<1e-6)
   }
 })
 
