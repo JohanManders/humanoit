@@ -8,6 +8,7 @@ import {garmentMeshes} from './garment-meshes.js'
 import {neckSurface} from '../portrait/anime-neck.js'
 import {createToeRefinement} from '../extremities/toe-refinement.js'
 import {createFootDetail,coveredFootDetail} from '../extremities/foot-detail.js'
+import {updateCalfRelief} from '../extremities/calf-relief.js'
 import {createHandDetail,raisedFingernails} from '../extremities/hand-detail.js'
 import {syncToePlates,disposeToePlates,recolorToePlates} from '../extremities/toe-plates.js'
 import {syncFingerNails,disposeFingerNails,recolorFingerNails} from '../extremities/finger-nails.js'
@@ -194,6 +195,7 @@ export async function createFigure(body) {
   let hands,handKey,handRest
   function update(m,look=studioLook,contactOnly=false){
     surface.uniforms.shinDefinition.value=m.shinDefinition??0
+    updateCalfRelief(surface.uniforms,m)
     const settings=body.engine==='epic'&&coveredFootDetail(look.footDetail,m.digits)
     if(settings&&settings!==look.footDetail)look={...look,footDetail:settings}
     const key=settings&&Object.keys(settings).length?JSON.stringify(settings):''

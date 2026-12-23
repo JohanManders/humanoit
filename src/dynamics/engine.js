@@ -395,7 +395,7 @@ export function createDynamics(body,model){
     // Use the solved contact and joint trajectory, not the pre-IK motion
     // state that was removed with the source deformation above.
     const calf=applyLowerLeg(body,model.rest,frame,model.digits,loads,pressure,
-      {time,previous:continuous?history.calf:null,settings:s})
+      {time,previous:continuous?history.calf:null,settings:s,solvedLoads:true})
     if(calf)frame.calfMotion=next.calf=calf
     frame.kneeFold=finishKnees(body,model.rest,frame,model.digits)
     history=next
