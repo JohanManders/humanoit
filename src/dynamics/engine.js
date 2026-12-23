@@ -3,6 +3,7 @@ import {normals} from '../math/mesh.js'
 import {at,clamp,smooth,zone,handContact} from './contact.js'
 import {createPalmContact} from './palm.js'
 import {airToes} from './air-toes.js'
+import {bindSupportAudit} from './support-audit.js'
 import {createPressure} from './pressure.js'
 import {plantarBinding} from '../extremities/foot-contact.js'
 import {rollFingerPads} from './finger-roll.js'
@@ -71,7 +72,7 @@ export function createDynamics(body,model){
     const heel=at(model.restJoints,l.c),axis=at(model.restJoints,l.ball).sub(heel).normalize()
     l.heel=l.points.filter(i=>v.fromArray(model.restPositions,i*3).sub(heel).dot(axis)<.05)
   }
-  let history,unloaded,palms
+  let history,unloaded,palms,audit
   function reset(){history=null;solvePressure.reset()}
   // Outside the dynamics lab, only apply the worn garment's contact.
   // Editing a cuff must not run leg IK, move the character or change rig data.
@@ -210,6 +211,10 @@ export function createDynamics(body,model){
     }
     const dt=history?time-history.t:0,continuous=dt>0&&dt<=.12
     const next={t:time,hip,vel:vec(),offset:vec(),speed:vec(),feet:[]}
+    if(tools.supportAudit){
+      audit??=bindSupportAudit(body,model.rest)??false
+      if(audit)next.support=audit(source,time,s,tools.supportAudit,contact,continuous?history.support:null)
+    }
     if(continuous){
       next.vel.subVectors(hip,history.hip).divideScalar(dt).clampLength(0,4)
       const accel=history.moving?next.vel.clone().sub(history.vel).divideScalar(dt).clampLength(0,48):vec()
@@ -413,6 +418,7 @@ export function createDynamics(body,model){
     if(probe&&tissue)probe.tissue=tissue
     if(pads)frame.footPressure=pressure
     frame.dynamics={loads,pressure,bands,probe,touch,feet:legs.map(l=>l.state),shift}
+    if(next.support)frame.dynamics.support=next.support
     return frame
   }
   // History objects are replaced on step. No previous entry is mutated.

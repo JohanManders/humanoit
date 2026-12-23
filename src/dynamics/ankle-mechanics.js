@@ -104,7 +104,8 @@ function equilibrium(u,p,a,previous,dt){
     else hi=extension
   }
   const force=max*tension
-  return {name:u.name,activation:a,force,fibre,ratio:fibre/l0,velocity:speed*l0*10,
+  return {name:u.name,activation:a,force,active:max*active*cos,passive:max*passive*cos,
+    fibre,ratio:fibre/l0,velocity:speed*l0*10,
     strain:extension/tendon,extension,energy:force*extension/3,
     moment:p.arm*force,kneeMoment:p.kneeArm*force,arm:p.arm,
     error:max*Math.abs(tension-(active+passive)*cos)}
