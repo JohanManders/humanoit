@@ -218,6 +218,7 @@ export function openPreview(body,model,items,client,info,first,prepareOrder){
   function stream(target,force,direction){
     const exact=force||!direction
     if(!exact)target%=period
+    if(target<0)target+=exact?info.count:period
     const request=(index,buffer)=>{
       requested=index;sent=performance.now()
       send(index,buffer,direction)
@@ -254,11 +255,11 @@ export function openPreview(body,model,items,client,info,first,prepareOrder){
     const decoded=index*n,dir=direction<0?-1:1
     const lag=((target-decoded)*dir+count)%count
     const advance=((decoded-shown)*dir+count)%count
-    // The first sample is needed immediately for swapping models. Later,
+    // Playback needs the first sample immediately for swapping models. Later,
     // discard wrong-way prefetches and jump to a seek instead of showing a
     // stale pose. A slow but advancing decoder must still get to paint.
     const stale=!catchingUp&&(advance>count/2||lag>3)
-    const skip=shown!==-1&&lag!==0&&(exact||lag>count/2||stale)
+    const skip=lag!==0&&(exact||shown!==-1&&(lag>count/2||stale))
     let spare=buffer
     if(!skip){
       spare=apply(queued)

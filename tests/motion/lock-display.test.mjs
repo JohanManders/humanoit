@@ -150,6 +150,20 @@ test('integer-frame previews prefetch backwards when playing in reverse',t=>{
   reply(28)
 })
 
+test('a first paused seek does not substitute the initial frame',t=>{
+  const {player,reply}=play(t,{clock:{...info,hairKey:null}})
+  assert.equal(player.pose(.5,true,0),null)
+  assert.equal(player.buffering,true)
+  reply(15)
+  assert.equal(player.pose(.5,true,0).positions[0],30)
+})
+
+test('negative exact seeks use the same index as the initial stream request',t=>{
+  const {player}=play(t,{clock:{...info,streamed:true},start:-1/30})
+  assert.equal(player.pose(-1/30,true,0).positions[0],18)
+  assert.equal(player.index,29)
+})
+
 test('a playing redraw restores the actor while a lagging decoder catches up',t=>{
   const {player,reply}=play(t)
   const first=player.pose(0)
