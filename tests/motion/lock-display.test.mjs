@@ -125,6 +125,31 @@ test('integer contact, hairless, seated and streamed players retain their clocks
   }
 })
 
+test('an integer-frame scrub waits for the requested frame instead of displaying a prefetch',t=>{
+  const {player,reply}=play(t,{clock:{...info,hairKey:null}})
+  player.pose(0)
+  const scrub=()=>dynamicPose(player,.5,0,false)
+  assert.equal(scrub(),null)
+  assert.equal(player.buffering,true)
+  reply(1)
+  assert.equal(scrub(),null)
+  assert.equal(player.index,0)
+  reply(15)
+  assert.equal(scrub().positions[0],30)
+  assert.equal(player.index,15)
+  assert.equal(player.buffering,false)
+})
+
+test('integer-frame previews prefetch backwards when playing in reverse',t=>{
+  const clock={...info,hairKey:'strands'}
+  assert.equal(previewIndex(clock,-1/30),29)
+  const {player,reply}=play(t,{clock})
+  player.pose(0,false,-1)
+  reply(29)
+  assert.equal(player.pose(29/30,false,-1).positions[0],18)
+  reply(28)
+})
+
 test('a playing redraw restores the actor while a lagging decoder catches up',t=>{
   const {player,reply}=play(t)
   const first=player.pose(0)

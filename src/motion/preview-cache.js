@@ -61,7 +61,7 @@ function subdivisions({fps,hairKey,seated,streamed}){
 export function previewIndex(info,time){
   const n=subdivisions(info)
   const index=(Math.round(time*info.fps*n)%(info.count*n))/n
-  return n>1&&index<0?index+info.count:index
+  return index<0?index+info.count:index
 }
 
 // The renderer owns stable geometry. A single decoded sample can wait
@@ -245,7 +245,8 @@ export function openPreview(body,model,items,client,info,first,prepareOrder){
     return frame
   }
   let presented=-1,catchingUp=false
-  function locks(target,force,direction){
+  // Local previews recycle one decoded buffer, whether they sample whole or half frames.
+  function localPose(target,force,direction){
     const exact=force||!direction
     if(target===shown){buffering=false;return force?frame:null}
     if(!queued||(!exact&&target===presented)){buffering=exact;return null}
@@ -275,15 +276,7 @@ export function openPreview(body,model,items,client,info,first,prepareOrder){
     if(error)throw error
     const target=Math.round(time*fps)%count
     if(streamed||seated)return stream(target,force,direction)
-    if(n>1)return locks(target<0?target+count:target,force,direction)
-    if(!queued||target===shown)return force?frame:null
-    const buffer=apply(queued)
-    // Start preparing the next sample while the UI draws this one. If the
-    // tab stalls, skip directly ahead rather than queuing overdue draws.
-    queued=null
-    shown=target
-    send((target+1)%count,buffer)
-    return frame
+    return localPose(target<0?target+count:target,force,direction)
   }
   // Review starts paused at zero and requests exact source frames.
   // Use the seek path so even a late prefetched sample cannot stand in
