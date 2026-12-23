@@ -26,7 +26,7 @@ The converter removes the exported triangle array from the calibration. The prev
 
 For a private comparison of small pivot changes, append `--rig-variation` to the conversion command and use a fresh destination. The converter shifts selected paired limb and finger pivots by at most 0.01 mm and selected facial leaf pivots by at most 0.002 mm. Each pair receives one fixed offset along its bone directions. The preview contains no per-frame randomness. This option retains the existing rig’s provenance, hierarchy, weights, motion response and notices. It cannot be applied twice to the same rig. To switch back, select the original preview directory.
 
-For a hosted release, update the character manifest and web client together. The browser requires the converted profile. The local conversion runs only on the Node server. Check older fitted and imported characters against the original preview before release because their coordinates can shift slightly.
+For a hosted release, update the character manifest and web client together. The browser also recognizes the original hosted revision `72b4b9ad` and keeps its face, triangle order and material chart together. Projects saved against that revision can reopen without a profile conversion. Its exports still use the original package notices. Other revisions require the converted profile. The local conversion runs only on the Node server. Check older fitted and imported characters against the original preview before release because their coordinates can shift slightly.
 
 ### Saving and compatibility
 
